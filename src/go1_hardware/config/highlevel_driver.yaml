@@ -1,0 +1,24 @@
+# Параметры драйвера штатной походки Unitree (go1_highlevel_driver).
+# enable_motion и local_ip задаются аргументами launch-файла.
+go1_highlevel_driver:
+  ros__parameters:
+    peer_ip: 192.168.123.161   # Raspberry Pi штатной походки
+    peer_port: 8082
+    local_port: 8091
+    rate_hz: 500               # период 2 мс, как в примере FreeDog high_walk.py
+    state_timeout: 0.1
+    verify_state_crc: true
+    # Ограничения команд. Пределы задания № 1: 0,1–0,6 м/с и 0,1–0,6 рад/с.
+    max_forward: 0.6
+    max_backward: 0.3
+    max_lateral: 0.2
+    max_yaw_rate: 0.6
+    linear_accel: 1.0
+    yaw_accel: 2.0
+    deadband: 0.02
+    command_timeout: 0.3       # без новой /cmd_vel дольше 0,3 с робот тормозит
+    settle_time: 1.0
+    stand_up_time: 2.0
+    odom_frame: odom
+    base_frame: base_link
+    publish_tf: true

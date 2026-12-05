@@ -1,0 +1,23 @@
+# Параметры низкоуровневого драйвера (go1_lowlevel_driver).
+# enable_motion, idle_frames, allow_startup_packet и local_ip задаются аргументами launch-файла.
+go1_lowlevel_driver:
+  ros__parameters:
+    peer_ip: 192.168.123.10    # контроллер Go1
+    peer_port: 8007
+    local_port: 8090
+    rate_hz: 500               # шаг 2 мс, как в аппаратном контуре Walk These Ways
+    state_timeout: 0.02        # как state_timeout в CONFIG.json FreeDog
+    command_timeout: 0.05      # как command_timeout
+    power_factor: 9            # Safety::PowerProtect, 1..10
+    max_repeats: 3
+    # Наши ограничения поверх PositionLimit: команда с превышением отклоняется целиком.
+    max_kp: 80.0
+    max_kd: 4.0
+    max_tau: 15.0
+    # Оболочка суставов, рад: цели прижимаются к границам.
+    hip_min: -0.6
+    hip_max: 0.6
+    thigh_min: -0.6
+    thigh_max: 2.6
+    calf_min: -2.6
+    calf_max: -0.9

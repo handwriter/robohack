@@ -2,10 +2,13 @@ ARG BASE_IMAGE=registry.cookcloud.ru/base_images/ros2-base-humble-arm64:v1.0.1
 FROM ${BASE_IMAGE} AS build
 
 ARG UNITREE_ROS2_REF=668d1ec5a05d1c38d3306bdca7d59f2ba3581a88
+# Unitree Go1 SDK со штатной защитой Safety: тот же коммит, что собирает форк FreeDog.
+ARG UNITREE_SDK_REF=4539a6c10dfbc9781cea6fcb7d51bc6ddc6f71e1
 
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential git python3-numpy ros-humble-rosidl-generator-dds-idl \
+        ros-humble-nav-msgs ros-humble-std-srvs ros-humble-tf2-ros \
     && rm -rf /var/lib/apt/lists/*
 
 RUN git init /tmp/unitree_ros2 \
@@ -15,14 +18,27 @@ RUN git init /tmp/unitree_ros2 \
     && cp -r /tmp/unitree_ros2/cyclonedds_ws/src/unitree/unitree_go /opt/ws/src/ \
     && rm -rf /tmp/unitree_ros2
 
+RUN git init /opt/unitree_legged_sdk \
+    && git -C /opt/unitree_legged_sdk fetch --depth 1 https://github.com/unitreerobotics/unitree_legged_sdk.git "${UNITREE_SDK_REF}" \
+    && git -C /opt/unitree_legged_sdk checkout FETCH_HEAD \
+    && rm -rf /opt/unitree_legged_sdk/.git
+
 COPY src/go1_hardware /opt/ws/src/go1_hardware
 COPY src/go1_locomotion/ /opt/ws/src/go1_locomotion/
 WORKDIR /opt/ws
 RUN . /opt/ros/humble/setup.sh \
     && colcon build --merge-install --packages-select unitree_go go1_hardware \
-        --cmake-args -DCMAKE_BUILD_TYPE=Release
+        --cmake-args -DCMAKE_BUILD_TYPE=Release -DGO1_UNITREE_SDK_DIR=/opt/unitree_legged_sdk \
+    && test -x install/lib/go1_hardware/go1_lowlevel_driver \
+    && install/lib/go1_hardware/freedog_wire_test \
+    && install/lib/go1_hardware/highlevel_governor_test \
+    && install/lib/go1_hardware/lowlevel_session_test
 
 FROM ${BASE_IMAGE}
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ros-humble-nav-msgs ros-humble-std-srvs ros-humble-tf2-ros \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/ws/install /opt/ws/install
 
 USER 65534:65534
