@@ -32,7 +32,8 @@ RUN . /opt/ros/humble/setup.sh \
     && test -x install/lib/go1_hardware/go1_lowlevel_driver \
     && install/lib/go1_hardware/freedog_wire_test \
     && install/lib/go1_hardware/highlevel_governor_test \
-    && install/lib/go1_hardware/lowlevel_session_test
+    && install/lib/go1_hardware/lowlevel_session_test \
+    && install/lib/go1_hardware/task1_scenario_test
 
 FROM ${BASE_IMAGE}
 USER root

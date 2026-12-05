@@ -7,7 +7,8 @@
 | `go1_highlevel_driver` | Штатная походка Unitree по `/cmd_vel` (задание № 2, ручное управление для карты) | `HighCmd` на `192.168.123.161:8082` |
 | `go1_lowlevel_driver` | Низкоуровневые команды суставам с защитой Unitree (задание № 1, своя походка) | `LowCmd` на `192.168.123.10:8007` |
 | `go1_telemetry` | Только приём LowState в `/lowstate`, ничего не отправляет | — |
-| `go1_t3_preview` | Расчёт целей суставов T3 без отправки, для проверки | — |
+| `go1_t3_preview` | Походка T3: `/cmd_vel` и `/lowstate` → цели суставов. С `publish_lowcmd:=true` — в `/lowcmd_bare` | — |
+| `go1_task1_scenario` | Сценарий задания № 1 по времени → `/cmd_vel`, см. [go1-task1.md](go1-task1.md) | — |
 
 **Одновременно запускать только один из двух драйверов.** Высокий и низкий уровень конфликтуют, а железо робота делится по времени с `team2`.
 
@@ -41,7 +42,7 @@
 
 Повторяет правила `Go1Client.send_safe()` форка, логика в [lowlevel_session.cpp](../src/go1_hardware/src/lowlevel_session.cpp):
 
-1. Принимает `/lowcmd` (`unitree_go/msg/LowCmd`, первые 12 моторов, `mode=10`). Порядок `FR, FL, RR, RL`, в лапе `hip, thigh, calf`.
+1. Принимает `/lowcmd_bare` (параметр `command_topic`; `unitree_go/msg/LowCmd`, первые 12 моторов, `mode=10`). Порядок `FR, FL, RR, RL`, в лапе `hip, thigh, calf`.
 2. Отклоняет команду целиком при NaN, отрицательных коэффициентах, `Kp > 100` (у T3 `Kp` 87,4), `Kd > 4`, `|tau| > 15`.
 3. Прижимает цели к оболочке суставов: hip ±0,6, thigh −0,6…2,6, calf −2,6…−0,9 рад. Это запас от сближения бедра с голенью и перекрещивания лап. Самоколлизии форк не проверяет, оболочка — наша мера.
 4. Активный пакет отправляется только при свежем LowState (≤ 20 мс) с новым `tick` и свежей командой (≤ 50 мс).
@@ -59,13 +60,16 @@
 
 ## Сборка
 
-На головном Jetson из копии репозитория (Docker доступен `team1`):
+Рабочий вариант на головном Jetson — в образе `dustynv/ros:humble-pytorch-l4t-r32.7.1`, который уже есть на плате:
 
 ```bash
-bash tools/jetson_build.sh
+bash tools/jetson_dusty_build.sh    # результат в ~/robohack-ws, лог ~/robohack-logs/dusty-build.log
+bash tools/go1_run.sh tests
 ```
 
-Скрипт скачивает базовый образ `ros2-base-humble-arm64`, собирает образ `team1/robohack-go1:telemetry`, прогоняет три C++ теста внутри сборки и тесты ROS-узлов в контейнере без сети.
+В этом образе нет `rosidl_generator_dds_idl`, поэтому из `unitree_go` убирается только генерация IDL для Connext. На ROS 2 это не влияет. gcc 7.5 в образе не выводит сигнатуру лямбды-обработчика сервиса внутри шаблона, поэтому обработчики передаются как `std::function`.
+
+Вариант на базовом образе организаторов — `bash tools/jetson_build.sh` ([Dockerfile.go1](../Dockerfile.go1)). Он ждёт, пока образ `ros2-base-humble-arm64` докачается. На медленном интернете робота за смену этого не произошло.
 
 Тесты логики без ROS можно собрать на любой машине с g++ 9+:
 
@@ -78,20 +82,18 @@ g++ -std=c++17 -I src src/freedog_wire.cpp src/lowlevel_session.cpp test/lowleve
 
 ## Запуск на Jetson
 
-Нужен адрес на `eth0` (см. [запросы организаторам](go1-admin-requests.md)) и `ROS_DOMAIN_ID` команды. Контейнер запускается с сетью хоста:
+Нужен адрес на `eth0` (см. [запросы организаторам](go1-admin-requests.md)). Узлы запускает [tools/go1_run.sh](../tools/go1_run.sh), каждый в своём контейнере с сетью хоста:
 
 ```bash
-docker run --rm -it --network host --runtime runc \
-  -e ROS_DOMAIN_ID=<наш домен> \
-  team1/robohack-go1:telemetry \
-  ros2 launch go1_hardware highlevel_driver.launch.py
+bash tools/go1_run.sh high          # штатная походка, пробный режим
+bash tools/go1_run.sh low           # низкий уровень, только слушает
 ```
 
 Пробный режим (без `enable_motion`) безопасен: проверяет граф ROS и показывает в `status`, что ушло бы роботу.
 
 ```bash
-ros2 topic echo /go1_highlevel_driver/status
-ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
+bash tools/go1_run.sh ros2 topic echo /go1_highlevel_driver/status
+bash tools/go1_run.sh ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
 ```
 
 ## Порядок испытаний (выполняют участники с инструктором)
@@ -117,18 +119,17 @@ ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
 Затем:
 
 1. Робот надёжно висит на кране, лапы свободны, независимая аварийная остановка у инструктора.
-2. Запустить `lowlevel_driver.launch.py enable_motion:=true idle_frames:=true`. Драйвер шлёт стартовые кадры `mode=0`. В `/go1_lowlevel_driver/status` должны расти `states`, а в `/lowstate` — появиться данные.
+2. Запустить `bash tools/go1_run.sh low enable_motion:=true idle_frames:=true`. Драйвер шлёт стартовые кадры `mode=0`. В `/go1_lowlevel_driver/status` должны расти `states`, а в `/lowstate` — появиться данные.
 3. Проверить в покое: частоту, `tick`, кватернион IMU, углы 12 суставов и их знаки. Записать в [журнал](go1-onsite-log.md).
 4. Только после этого — T3 на кране, отдельным разрешением:
 
 ```bash
-# В отдельных терминалах (все контейнеры с --network host и нашим ROS_DOMAIN_ID)
-ros2 launch go1_hardware lowlevel_driver.launch.py enable_motion:=true idle_frames:=true
-ros2 run go1_hardware go1_t3_preview --ros-args -p publish_lowcmd:=true -p engage_time:=3.0
-ros2 topic pub -r 50 /go1_t3_preview/cmd_vel geometry_msgs/msg/TwistStamped \
-  "{header: {stamp: now}, twist: {linear: {x: 0.0}}}"
+# В отдельных терминалах на Jetson
+bash tools/go1_run.sh low enable_motion:=true idle_frames:=true
+bash tools/go1_run.sh t3 -p publish_lowcmd:=true -p engage_time:=3.0
+bash tools/go1_run.sh ros2 topic pub -r 50 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.0}}"
 ```
 
-`go1_t3_preview` с `publish_lowcmd:=true` отправляет цели T3 в `/lowcmd`. После каждого запуска расчёта `Kp` и момент нарастают от нуля за `engage_time`, `Kd` действует сразу. Команда скорости — `TwistStamped` со временем создания по системным часам, она действует 250 мс. Если поток команд прекращается, T3 перестаёт публиковать, а драйвер через 50 мс прекращает активные пакеты. Отклонённые драйвером команды видны в `/go1_lowlevel_driver/status`. Значения T3: `Kp` 87,4, `Kd` 2,08.
+`go1_t3_preview` с `publish_lowcmd:=true` отправляет цели T3 в `/lowcmd_bare`, драйвер принимает их оттуда. Сценарий задания № 1 вместо ручной команды — в [go1-task1.md](go1-task1.md). После каждого запуска расчёта `Kp` и момент нарастают от нуля за `engage_time`, `Kd` действует сразу. Команда скорости — `/cmd_vel` (`Twist`, действует 250 мс от приёма) или `~/cmd_vel` (`TwistStamped`, 250 мс от времени создания по системным часам). Если поток команд прекращается, T3 перестаёт публиковать, а драйвер через 50 мс прекращает активные пакеты. Отклонённые драйвером команды видны в `/go1_lowlevel_driver/status`. Значения T3: `Kp` 87,4, `Kd` 2,08.
 
 Поведение контроллера при прекращении потока команд и реакция на кадр `mode=0` после срабатывания защиты на железе не проверялись. По README форка удержание позиции пропадало после остановки отправки.

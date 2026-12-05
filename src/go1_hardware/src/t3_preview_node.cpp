@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "geometry_msgs/msg/twist.hpp"
 #include "geometry_msgs/msg/twist_stamped.hpp"
 #include "rcl_interfaces/msg/parameter_descriptor.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -25,6 +26,7 @@ namespace
 
 using go1_locomotion::Observation;
 using go1_locomotion::Vector3;
+using geometry_msgs::msg::Twist;
 using geometry_msgs::msg::TwistStamped;
 using sensor_msgs::msg::JointState;
 using std_msgs::msg::String;
@@ -95,15 +97,24 @@ public:
       "~/cmd_vel", qos, [this](const TwistStamped & command) {on_command(command);});
     rcl_interfaces::msg::ParameterDescriptor startup_only;
     startup_only.read_only = true;
-    // true: цели T3 уходят в /lowcmd для go1_lowlevel_driver. Kp и момент нарастают от нуля
-    // за engage_time секунд после каждого (пере)запуска расчёта, Kd действует сразу.
+    // Общий топик оператора и сценария (geometry_msgs/Twist). Свежесть считается от приёма:
+    // команда действует command_timeout_ms. Пустая строка отключает подписку.
+    const auto cmd_vel_topic = declare_parameter<std::string>("cmd_vel_topic", "/cmd_vel", startup_only);
+    if (!cmd_vel_topic.empty()) {
+      twist_sub_ = create_subscription<Twist>(
+        cmd_vel_topic, qos, [this](const Twist & command) {on_twist(command);});
+    }
+    // true: цели T3 уходят в lowcmd_topic (по договорённости /lowcmd_bare) для go1_lowlevel_driver.
+    // Kp и момент нарастают от нуля за engage_time секунд после каждого (пере)запуска расчёта,
+    // Kd действует сразу.
     publish_lowcmd_ = declare_parameter<bool>("publish_lowcmd", false, startup_only);
+    const auto lowcmd_topic = declare_parameter<std::string>("lowcmd_topic", "/lowcmd_bare", startup_only);
     engage_time_ = declare_parameter<double>("engage_time", 3.0, startup_only);
     if (!(engage_time_ >= 0.0) || engage_time_ > 30.0) {
       throw std::invalid_argument("engage_time must be between 0 and 30 s");
     }
     if (publish_lowcmd_) {
-      lowcmd_ = create_publisher<LowCmd>("/lowcmd", qos);
+      lowcmd_ = create_publisher<LowCmd>(lowcmd_topic, qos);
     }
     timer_ = create_wall_timer(
       std::chrono::duration<double>(go1_locomotion::CONTROL_PERIOD),
@@ -181,6 +192,22 @@ private:
       return;
     }
     command_ = FreshInput<Vector3>{velocity, now + remaining};
+  }
+
+  void on_twist(const Twist & twist)
+  {
+    const auto now = SteadyClock::now();
+    expire_inputs(now);
+    if (!state_) {
+      return;
+    }
+    const Vector3 velocity{twist.linear.x, twist.linear.y, twist.angular.z};
+    if (!std::all_of(velocity.begin(), velocity.end(), [](double v) {return std::isfinite(v);})) {
+      command_.reset();
+      expire_inputs(now);
+      return;
+    }
+    command_ = FreshInput<Vector3>{velocity, now + command_timeout_};
   }
 
   void report(const char * value)
@@ -268,6 +295,7 @@ private:
   rclcpp::Publisher<String>::SharedPtr status_;
   rclcpp::Subscription<LowState>::SharedPtr state_sub_;
   rclcpp::Subscription<TwistStamped>::SharedPtr command_sub_;
+  rclcpp::Subscription<Twist>::SharedPtr twist_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
   bool publish_lowcmd_ = false;
   double engage_time_ = 3.0;

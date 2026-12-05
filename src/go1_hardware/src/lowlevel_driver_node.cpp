@@ -1,6 +1,6 @@
 // ROS 2-драйвер низкоуровневого управления Go1 Pro на основе форка FreeDog и защиты Unitree.
 // LowState UDP (192.168.123.10:8007 -> local_ip:8090) -> /lowstate (unitree_go/msg/LowState).
-// /lowcmd (unitree_go/msg/LowCmd, первые 12 моторов, mode=10) -> проверки сеанса ->
+// command_topic (по умолчанию /lowcmd_bare, unitree_go/msg/LowCmd, первые 12 моторов, mode=10) -> проверки сеанса ->
 // Safety::PositionLimit -> Safety::PowerProtect -> LowCmd UDP 614 байт.
 //
 // Без enable_motion:=true узел только слушает порт и ничего не отправляет.
@@ -91,8 +91,11 @@ public:
 
     state_pub_ = create_publisher<LowState>("/lowstate", rclcpp::QoS(1).best_effort());
     status_pub_ = create_publisher<std_msgs::msg::String>("~/status", rclcpp::QoS(10));
+    // Договорённость команды: походка T3 публикует /lowcmd_bare. С блоком безопасности
+    // go1_safety между ними драйвер слушает его выход: command_topic:=/lowcmd.
+    const auto command_topic = declare_parameter<std::string>("command_topic", "/lowcmd_bare", startup);
     command_sub_ = create_subscription<LowCmd>(
-      "/lowcmd", rclcpp::QoS(1).best_effort(), [this](const LowCmd & message) {on_command(message);});
+      command_topic, rclcpp::QoS(1).best_effort(), [this](const LowCmd & message) {on_command(message);});
     startup_service_ = create_service<Trigger>(
       "~/request_telemetry",
       [this](const std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> response) {

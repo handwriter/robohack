@@ -2,6 +2,9 @@
 # enable_motion, idle_frames, allow_startup_packet и local_ip задаются аргументами launch-файла.
 go1_lowlevel_driver:
   ros__parameters:
+    # Вход суставных команд. По договорённости команды T3 публикует /lowcmd_bare.
+    # С блоком go1_safety между ними — его выход /lowcmd.
+    command_topic: /lowcmd_bare
     peer_ip: 192.168.123.10    # контроллер Go1
     peer_port: 8007
     local_port: 8090

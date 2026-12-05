@@ -17,13 +17,13 @@ set(warnings -Wall -Wextra -Wpedantic)
 
 # Кодирование пакетов FreeDog и логика драйверов без ROS: собираются и тестируются отдельно.
 add_library(go1_freedog_core STATIC
-  src/freedog_wire.cpp src/highlevel_governor.cpp src/lowlevel_session.cpp)
+  src/freedog_wire.cpp src/highlevel_governor.cpp src/lowlevel_session.cpp src/task1_scenario.cpp)
 target_compile_features(go1_freedog_core PUBLIC cxx_std_17)
 target_compile_options(go1_freedog_core PRIVATE ${warnings})
 target_include_directories(go1_freedog_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 set_target_properties(go1_freedog_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-foreach(test_name freedog_wire_test highlevel_governor_test lowlevel_session_test)
+foreach(test_name freedog_wire_test highlevel_governor_test lowlevel_session_test task1_scenario_test)
   add_executable(${test_name} test/${test_name}.cpp)
   target_include_directories(${test_name} PRIVATE test)
   target_link_libraries(${test_name} go1_freedog_core)
@@ -40,6 +40,11 @@ target_compile_options(go1_highlevel_driver PRIVATE ${warnings})
 target_link_libraries(go1_highlevel_driver go1_freedog_core)
 ament_target_dependencies(go1_highlevel_driver
   geometry_msgs nav_msgs rcl_interfaces rclcpp sensor_msgs std_msgs std_srvs tf2_ros)
+
+add_executable(go1_task1_scenario src/task1_scenario_node.cpp)
+target_compile_options(go1_task1_scenario PRIVATE ${warnings})
+target_link_libraries(go1_task1_scenario go1_freedog_core)
+ament_target_dependencies(go1_task1_scenario geometry_msgs rclcpp std_msgs std_srvs)
 
 set(t3_dir "${CMAKE_CURRENT_SOURCE_DIR}/../go1_locomotion")
 set(checkpoint "${t3_dir}/policy/t3_weights.json")
@@ -58,7 +63,7 @@ target_include_directories(go1_t3_preview PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(go1_t3_preview go1_t3_policy)
 ament_target_dependencies(go1_t3_preview geometry_msgs rcl_interfaces rclcpp sensor_msgs std_msgs unitree_go)
 
-set(installed_targets go1_telemetry go1_highlevel_driver go1_t3_preview)
+set(installed_targets go1_telemetry go1_highlevel_driver go1_t3_preview go1_task1_scenario)
 
 # Низкоуровневый драйвер вызывает штатную защиту Unitree (Safety::PositionLimit и PowerProtect)
 # из unitree_legged_sdk, ветка go1, коммит 4539a6c — того же, что использует форк FreeDog.

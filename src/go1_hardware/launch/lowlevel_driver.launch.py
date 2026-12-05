@@ -1,4 +1,4 @@
-"""Низкоуровневый драйвер Go1: LowState -> /lowstate, /lowcmd -> защита Unitree -> LowCmd.
+"""Низкоуровневый драйвер Go1: LowState -> /lowstate, /lowcmd_bare -> защита Unitree -> LowCmd.
 
     ros2 launch go1_hardware lowlevel_driver.launch.py        # только слушает порт 8090
     # Только на кране, с инструктором и аварийной остановкой:
