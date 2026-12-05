@@ -67,7 +67,7 @@ struct SessionConfig
   double state_timeout = 0.02;    // с, как state_timeout в CONFIG.json FreeDog
   double command_timeout = 0.05;  // с, как command_timeout
   int power_factor = 9;           // 1..10, как в Walk These Ways и примерах FreeDog
-  float max_kp = 80.0f;
+  float max_kp = 100.0f;  // T3 использует Kp 87,4
   float max_kd = 4.0f;
   float max_tau = 15.0f;
   int max_repeats = 3;            // повтор последнего проверенного пакета, пока нет нового tick

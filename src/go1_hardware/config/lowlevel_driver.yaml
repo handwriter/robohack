@@ -11,7 +11,7 @@ go1_lowlevel_driver:
     power_factor: 9            # Safety::PowerProtect, 1..10
     max_repeats: 3
     # Наши ограничения поверх PositionLimit: команда с превышением отклоняется целиком.
-    max_kp: 80.0
+    max_kp: 100.0              # T3 использует Kp 87,4 и Kd 2,08
     max_kd: 4.0
     max_tau: 15.0
     # Оболочка суставов, рад: цели прижимаются к границам.

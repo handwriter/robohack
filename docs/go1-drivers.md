@@ -42,7 +42,7 @@
 Повторяет правила `Go1Client.send_safe()` форка, логика в [lowlevel_session.cpp](../src/go1_hardware/src/lowlevel_session.cpp):
 
 1. Принимает `/lowcmd` (`unitree_go/msg/LowCmd`, первые 12 моторов, `mode=10`). Порядок `FR, FL, RR, RL`, в лапе `hip, thigh, calf`.
-2. Отклоняет команду целиком при NaN, отрицательных коэффициентах, `Kp > 80`, `Kd > 4`, `|tau| > 15`.
+2. Отклоняет команду целиком при NaN, отрицательных коэффициентах, `Kp > 100` (у T3 `Kp` 87,4), `Kd > 4`, `|tau| > 15`.
 3. Прижимает цели к оболочке суставов: hip ±0,6, thigh −0,6…2,6, calf −2,6…−0,9 рад. Это запас от сближения бедра с голенью и перекрещивания лап. Самоколлизии форк не проверяет, оболочка — наша мера.
 4. Активный пакет отправляется только при свежем LowState (≤ 20 мс) с новым `tick` и свежей командой (≤ 50 мс).
 5. Вызывает штатные `Safety::PositionLimit` и `Safety::PowerProtect(…, 9)` из Unitree SDK `4539a6c`. Это те же функции, что форк вызывает через `robot_interface`.
@@ -119,6 +119,16 @@ ros2 topic pub -r 20 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.2}}"
 1. Робот надёжно висит на кране, лапы свободны, независимая аварийная остановка у инструктора.
 2. Запустить `lowlevel_driver.launch.py enable_motion:=true idle_frames:=true`. Драйвер шлёт стартовые кадры `mode=0`. В `/go1_lowlevel_driver/status` должны расти `states`, а в `/lowstate` — появиться данные.
 3. Проверить в покое: частоту, `tick`, кватернион IMU, углы 12 суставов и их знаки. Записать в [журнал](go1-onsite-log.md).
-4. Только после этого — плавный переход в стойку и T3 на кране, отдельным разрешением.
+4. Только после этого — T3 на кране, отдельным разрешением:
+
+```bash
+# В отдельных терминалах (все контейнеры с --network host и нашим ROS_DOMAIN_ID)
+ros2 launch go1_hardware lowlevel_driver.launch.py enable_motion:=true idle_frames:=true
+ros2 run go1_hardware go1_t3_preview --ros-args -p publish_lowcmd:=true -p engage_time:=3.0
+ros2 topic pub -r 50 /go1_t3_preview/cmd_vel geometry_msgs/msg/TwistStamped \
+  "{header: {stamp: now}, twist: {linear: {x: 0.0}}}"
+```
+
+`go1_t3_preview` с `publish_lowcmd:=true` отправляет цели T3 в `/lowcmd`. После каждого запуска расчёта `Kp` и момент нарастают от нуля за `engage_time`, `Kd` действует сразу. Команда скорости — `TwistStamped` со временем создания по системным часам, она действует 250 мс. Если поток команд прекращается, T3 перестаёт публиковать, а драйвер через 50 мс прекращает активные пакеты. Отклонённые драйвером команды видны в `/go1_lowlevel_driver/status`. Значения T3: `Kp` 87,4, `Kd` 2,08.
 
 Поведение контроллера при прекращении потока команд и реакция на кадр `mode=0` после срабатывания защиты на железе не проверялись. По README форка удержание позиции пропадало после остановки отправки.

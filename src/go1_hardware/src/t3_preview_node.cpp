@@ -16,6 +16,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/string.hpp"
+#include "unitree_go/msg/low_cmd.hpp"
 
 namespace go1_hardware
 {
@@ -27,6 +28,7 @@ using go1_locomotion::Vector3;
 using geometry_msgs::msg::TwistStamped;
 using sensor_msgs::msg::JointState;
 using std_msgs::msg::String;
+using unitree_go::msg::LowCmd;
 using unitree_go::msg::LowState;
 using SteadyClock = std::chrono::steady_clock;
 using TimePoint = SteadyClock::time_point;
@@ -91,6 +93,18 @@ public:
       "/lowstate", qos, [this](const LowState & state) {on_state(state);});
     command_sub_ = create_subscription<TwistStamped>(
       "~/cmd_vel", qos, [this](const TwistStamped & command) {on_command(command);});
+    rcl_interfaces::msg::ParameterDescriptor startup_only;
+    startup_only.read_only = true;
+    // true: цели T3 уходят в /lowcmd для go1_lowlevel_driver. Kp и момент нарастают от нуля
+    // за engage_time секунд после каждого (пере)запуска расчёта, Kd действует сразу.
+    publish_lowcmd_ = declare_parameter<bool>("publish_lowcmd", false, startup_only);
+    engage_time_ = declare_parameter<double>("engage_time", 3.0, startup_only);
+    if (!(engage_time_ >= 0.0) || engage_time_ > 30.0) {
+      throw std::invalid_argument("engage_time must be between 0 and 30 s");
+    }
+    if (publish_lowcmd_) {
+      lowcmd_ = create_publisher<LowCmd>("/lowcmd", qos);
+    }
     timer_ = create_wall_timer(
       std::chrono::duration<double>(go1_locomotion::CONTROL_PERIOD),
       [this] {on_timer();});
@@ -120,6 +134,7 @@ private:
     if (!command_ && last_step_) {
       policy_.reset();
       last_step_.reset();
+      engaged_since_.reset();
     }
   }
 
@@ -197,6 +212,7 @@ private:
         dt = elapsed;
       } else {
         policy_.reset();
+        engaged_since_.reset();
       }
     }
     last_step_ = now;
@@ -206,7 +222,34 @@ private:
     std::copy(computed.dq.begin(), computed.dq.end(), output_.velocity.begin());
     std::copy(computed.tau.begin(), computed.tau.end(), output_.effort.begin());
     targets_->publish(output_);
-    report("preview");
+    if (lowcmd_) {
+      publish_lowcmd(now, computed);
+      report("lowcmd");
+    } else {
+      report("preview");
+    }
+  }
+
+  void publish_lowcmd(TimePoint now, const go1_locomotion::MotorTargets & computed)
+  {
+    if (!engaged_since_) {
+      engaged_since_ = now;
+    }
+    const double elapsed = std::chrono::duration<double>(now - *engaged_since_).count();
+    const double alpha = engage_time_ > 0.0 ? std::clamp(elapsed / engage_time_, 0.0, 1.0) : 1.0;
+    LowCmd message;
+    message.head = {0xfe, 0xef};
+    message.level_flag = 0xff;
+    for (std::size_t joint = 0; joint < computed.q.size(); ++joint) {
+      auto & motor = message.motor_cmd[joint];
+      motor.mode = 0x0a;
+      motor.q = static_cast<float>(computed.q[joint]);
+      motor.dq = static_cast<float>(computed.dq[joint]);
+      motor.tau = static_cast<float>(alpha * computed.tau[joint]);
+      motor.kp = static_cast<float>(alpha * computed.kp);
+      motor.kd = static_cast<float>(computed.kd);
+    }
+    lowcmd_->publish(message);
   }
 
   rclcpp::Clock wall_clock_{RCL_SYSTEM_TIME};
@@ -226,6 +269,10 @@ private:
   rclcpp::Subscription<LowState>::SharedPtr state_sub_;
   rclcpp::Subscription<TwistStamped>::SharedPtr command_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
+  bool publish_lowcmd_ = false;
+  double engage_time_ = 3.0;
+  std::optional<TimePoint> engaged_since_;
+  rclcpp::Publisher<LowCmd>::SharedPtr lowcmd_;
 };
 
 }  // namespace
