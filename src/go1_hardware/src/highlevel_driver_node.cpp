@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -150,11 +151,12 @@ private:
   template<typename Handler>
   void add_service(const std::string & name, Handler handler)
   {
-    services_.push_back(create_service<Trigger>(
-        name, [handler](const std::shared_ptr<Trigger::Request>,
-        std::shared_ptr<Trigger::Response> response) mutable {
-          response->success = handler(response->message);
-        }));
+    // Явный std::function: gcc 7.5 на Jetson не выводит сигнатуру лямбды внутри шаблона.
+    std::function<void(std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response>)> callback =
+      [handler](std::shared_ptr<Trigger::Request>, std::shared_ptr<Trigger::Response> response) mutable {
+        response->success = handler(response->message);
+      };
+    services_.push_back(create_service<Trigger>(name, callback));
   }
 
   void control_step()
