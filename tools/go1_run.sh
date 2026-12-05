@@ -10,6 +10,7 @@
 #   bash tools/go1_run.sh task1 [-p ...]         # сценарий задания № 1 -> /cmd_vel
 #   bash tools/go1_run.sh stop                   # явная остановка сценария: нулевая команда, стойка
 #   bash tools/go1_run.sh record                 # запись топиков в ~/robohack-bags
+#   bash tools/go1_run.sh fake [с] [мин]         # имитатор контроллера на 127.0.0.1 (стенд, tools/go1_bench.sh)
 #   bash tools/go1_run.sh ros2 topic echo /lowstate
 #
 # ROS_DOMAIN_ID по умолчанию 31 и ROS_LOCALHOST_ONLY=1: граф виден только на этом Jetson и не
@@ -36,9 +37,10 @@ case "$role" in
     cmd=(ros2 bag record -o "/bags/go1_$(date +%Y%m%d_%H%M%S)" /lowstate /lowcmd_bare /cmd_vel
       /go1_lowlevel_driver/status /go1_t3_preview/status /go1_t3_preview/targets
       /go1_task1_scenario/phase "$@") ;;
+  fake)      cmd=(/ws/install/lib/go1_hardware/go1_fake_controller "$@") ;;
   ros2|bash) cmd=("$role" "$@") ;;
   *)
-    sed -n '2,19p' "$0"; exit 2 ;;
+    sed -n '2,20p' "$0"; exit 2 ;;
 esac
 mkdir -p "$HOME/robohack-bags"
 tty=(-i)

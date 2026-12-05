@@ -41,6 +41,11 @@ target_link_libraries(go1_highlevel_driver go1_freedog_core)
 ament_target_dependencies(go1_highlevel_driver
   geometry_msgs nav_msgs rcl_interfaces rclcpp sensor_msgs std_msgs std_srvs tf2_ros)
 
+# Имитатор контроллера для стенда на 127.0.0.1, без ROS.
+add_executable(go1_fake_controller src/fake_controller_main.cpp)
+target_compile_options(go1_fake_controller PRIVATE ${warnings})
+target_link_libraries(go1_fake_controller go1_freedog_core)
+
 add_executable(go1_task1_scenario src/task1_scenario_node.cpp)
 target_compile_options(go1_task1_scenario PRIVATE ${warnings})
 target_link_libraries(go1_task1_scenario go1_freedog_core)
@@ -63,7 +68,7 @@ target_include_directories(go1_t3_preview PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(go1_t3_preview go1_t3_policy)
 ament_target_dependencies(go1_t3_preview geometry_msgs rcl_interfaces rclcpp sensor_msgs std_msgs unitree_go)
 
-set(installed_targets go1_telemetry go1_highlevel_driver go1_t3_preview go1_task1_scenario)
+set(installed_targets go1_telemetry go1_highlevel_driver go1_t3_preview go1_task1_scenario go1_fake_controller)
 
 # Низкоуровневый драйвер вызывает штатную защиту Unitree (Safety::PositionLimit и PowerProtect)
 # из unitree_legged_sdk, ветка go1, коммит 4539a6c — того же, что использует форк FreeDog.

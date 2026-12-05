@@ -33,6 +33,9 @@ def generate_launch_description():
         DeclareLaunchArgument(
             'local_ip', default_value='192.168.123.16',
             description='адрес головного Jetson на eth0'),
+        DeclareLaunchArgument(
+            'peer_ip', default_value='192.168.123.10',
+            description='адрес контроллера; 127.0.0.1 — стенд с go1_fake_controller'),
         Node(
             package='go1_hardware',
             executable='go1_lowlevel_driver',
@@ -43,6 +46,7 @@ def generate_launch_description():
                 'idle_frames': flag('idle_frames'),
                 'allow_startup_packet': flag('allow_startup_packet'),
                 'local_ip': LaunchConfiguration('local_ip'),
+                'peer_ip': LaunchConfiguration('peer_ip'),
             }],
         ),
     ])
