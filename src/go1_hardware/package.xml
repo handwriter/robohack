@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>go1_hardware</name>
+  <version>1.0.0</version>
+  <description>Passive Go1 Pro telemetry and ROS 2 preview of T3 joint targets.</description>
+  <maintainer email="team@example.com">team</maintainer>
+  <license>MIT</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <build_depend>python3-numpy</build_depend>
+  <depend>geometry_msgs</depend>
+  <depend>rcl_interfaces</depend>
+  <depend>rclcpp</depend>
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>unitree_go</depend>
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

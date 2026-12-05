@@ -1,0 +1,16 @@
+**
+!Dockerfile.go1
+!src/
+!src/go1_hardware/
+!src/go1_hardware/**
+src/go1_hardware/test/
+!src/go1_locomotion/
+!src/go1_locomotion/cpp/
+!src/go1_locomotion/cpp/CMakeLists.txt
+!src/go1_locomotion/cpp/walking_policy.cpp
+!src/go1_locomotion/cpp/walking_policy.hpp
+!src/go1_locomotion/go1_locomotion/
+!src/go1_locomotion/go1_locomotion/__init__.py
+!src/go1_locomotion/go1_locomotion/policy.py
+!src/go1_locomotion/policy/
+!src/go1_locomotion/policy/t3_weights.json

@@ -91,3 +91,7 @@ python3 run_local.py --task T5 --course-width 1.0 --participant-image robohack:t
 ```
 
 Запуск узла выполняется командой `/entrypoint.sh T5`. Конфигурация Nav2 и дерево поведения находятся в `src/go1_navigation/`.
+
+## Очное задание № 1
+
+[Пассивная телеметрия Go1 на C++ и интерфейс T3](docs/go1-telemetry.md).
